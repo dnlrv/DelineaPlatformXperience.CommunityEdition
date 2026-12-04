@@ -15,8 +15,11 @@ function Connect-DpxTenant
 
       - Interactive (default): supply -User. The tenant is queried for its authentication challenges
         and each mechanism is answered. This covers plain username/password and MFA (text answers and
-        out-of-bounds challenges). Federation (SAML/OIDC) is detected and reported as unsupported in
-        this version.
+        out-of-bounds challenges). When the tenant is federated (SAML/OIDC), a browser popup opens to
+        redirect the user to their identity provider; MFA handled at the IdP needs no further input.
+        The popup drives on the Edge WebView2 Runtime plus three WebView2 SDK assemblies from the
+        Microsoft.Web.WebView2 NuGet package; run Install-DpxWebView2Dependencies once to install them
+        per-user under %LOCALAPPDATA%\Dpxce\Dependencies.
 
       - OAuth2: supply -Client and -Secret to obtain a bearer token non-interactively via the
         documented client_credentials grant.
@@ -48,7 +51,7 @@ function Connect-DpxTenant
     Cmdlet info:
     - Author: Daniel Rivera
     - Date: 2026-11-24
-    - Version: 1.0
+    - Version: 1.1
     - Prerequisites: None
     - Permissions: None required.
 
@@ -73,9 +76,9 @@ function Connect-DpxTenant
         [Parameter(Mandatory = $true, ParameterSetName = 'OAuth2', HelpMessage = "Specify the OAuth2 client identifier (service-user username).")]
         [System.String]$Client,
 
-        # Enter the OAuth2 client secret to use for the bearer-token flow (for a service user, its password).
+        # Enter the OAuth2 client secret to use for the bearer-token flow (for a service user, its password), can be plain text or a SecureString object.
         [Parameter(Mandatory = $true, ParameterSetName = 'OAuth2', HelpMessage = "Specify the OAuth2 client secret (service-user password).")]
-        [System.String]$Secret,
+        [Object]$Secret,
 
         # Enter the OAuth2 scope to claim a token for. Defaults to xpmheadless.
         [Parameter(Mandatory = $false, ParameterSetName = 'OAuth2', HelpMessage = "Specify the OAuth2 scope to request.")]
@@ -110,8 +113,24 @@ function Connect-DpxTenant
     {
         Write-Verbose ("Using OAuth2 parameter set. Requesting bearer token via client_credentials grant (scope: {0})." -f $Scope)
 
+        # a SecureString secret (e.g. from Get-StoredCredential) must be marshaled to plaintext
+        # before it becomes the client_secret; binding it to a [string] yields the type name instead.
+        $secretText = $Secret
+        if ($Secret -is [System.Security.SecureString])
+        {
+            $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($Secret)
+            try
+            {
+                $secretText = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+            }# try read the plaintext
+            finally
+            {
+                [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+            }# finally free the native buffer holding the plaintext copy
+        }# if the secret arrived as a SecureString
+
         # obtain the bearer token from the documented token endpoint
-        $token = Get-DpxOAuthToken -Url $Url -Client $Client -Secret $Secret -Scope $Scope
+        $token = Get-DpxOAuthToken -Url $Url -Client $Client -Secret $secretText -Scope $Scope
         Write-Verbose "Bearer token acquired from the token endpoint."
 
         # finalize the connection with the bearer token
@@ -129,12 +148,61 @@ function Connect-DpxTenant
     $startResult = Invoke-DpxStartAuthentication -Url $Url -User $User
     Write-Verbose ("StartAuthentication returned. TenantId [{0}], SessionId [{1}]." -f $startResult.TenantId, $startResult.SessionId)
 
-    # federation is signaled by an IdpRedirectUrl on the result
-    if ($startResult.PSObject.Properties.Name -contains 'IdpRedirectUrl')
+    # federation is signaled by an IdpRedirectUrl on one of the challenge MECHANISMS (not the top-level
+    # Result). A federated mechanism reports AnswerType StartOob with Name FEDERATEDAUTH, so it must be
+    # branched here before the generic challenge loop tries to answer it.
+    $federationMechanism = $null
+    foreach ($fedChallenge in $startResult.Challenges)
     {
-        Write-Verbose "Federation (SAML/OIDC) detected via IdpRedirectUrl; unsupported in this version."
-        throw 'Federation (SAML/OIDC) is not yet supported in this version of Connect-DpxTenant.'
-    }# if federation was detected
+        foreach ($fedMechanism in @($fedChallenge.Mechanisms))
+        {
+            if ($fedMechanism.PSObject.Properties.Name -contains 'IdpRedirectUrl' -and $fedMechanism.IdpRedirectUrl)
+            {
+                $federationMechanism = $fedMechanism
+                break
+            }# if this mechanism carries an IdpRedirectUrl
+        }# foreach ($fedMechanism in $fedChallenge.Mechanisms)
+        if ($federationMechanism)
+        {
+            break
+        }# if a federated mechanism was found in this challenge
+    }# foreach ($fedChallenge in $startResult.Challenges)
+
+    if ($federationMechanism)
+    {
+        Write-Verbose "Federation (SAML/OIDC) detected via mechanism IdpRedirectUrl; driving the interactive IdP popup."
+        Write-Host "`nA browser window will open for your organization's sign-in. Complete the login (including any MFA handled by your identity provider); the window closes automatically once authentication succeeds.`n"
+
+        # clear any debug stashes from a previous attempt so the capture reflects only this one
+        $script:DPXCEFederationChallengeDebug = $null
+        $script:DPXCEFederationHandoffDebug = $null
+
+        # open the popup, let the user authenticate at the IdP, harvest the federation callback, then
+        # replay it across the tenant federation broker. The finally below always stashes a redacted debug
+        # capture from whatever was produced, so a failed attempt still leaves a report for Copy-DpxFederationDebug.
+        $challenge = $null
+        $connectionResult = $null
+        try
+        {
+            $challenge = Invoke-DpxFederationChallenge -IdpRedirectUrl $federationMechanism.IdpRedirectUrl
+            $connectionResult = Invoke-DpxFederationHandoff -Url $Url -CallBackUrl $challenge.CallBackUrl
+        }# try the federated challenge and handoff
+        finally
+        {
+            # build the capture from whatever survived, even when the attempt threw
+            try
+            {
+                $challengeDebug = if ($challenge) { $challenge.Debug } else { $script:DPXCEFederationChallengeDebug }
+                $handoffDebug = if ($connectionResult) { $connectionResult.Debug } else { $script:DPXCEFederationHandoffDebug }
+                $Global:DPXCELastFederationDebug = New-DpxFederationDebugCapture -Challenge $challengeDebug -Handoff $handoffDebug -Connection @{ Url = $Url; User = $User }
+            }# try to build the capture
+            catch { Write-Warning "Federation debug capture skipped: $($_.Exception.Message)" }
+        }# try / finally so the capture survives a failure
+
+        # finalize the connection the same way the non-federated path does
+        Set-DPXCESession -PodFqdn ($connectionResult.PodFqdn -replace '/identity', '') -AccessToken $connectionResult.OAuthTokens.access_token -User $connectionResult.User -CustomerId $startResult.TenantId
+        return
+    }# if a federated mechanism was detected
 
     # answer every challenge the tenant returned
     foreach ($challenge in $startResult.Challenges)
@@ -158,12 +226,14 @@ function Connect-DpxTenant
                 # default selection is 1
                 $selection = 1
             }# if no selection was made
-            if ([int]$selection -gt @($mechanism).Count)
+            # parse the selection; reject non-numeric and out-of-range (incl. 0/negative) with one message
+            $selectionIdx = 0
+            if (-not [int]::TryParse([string]$selection, [ref]$selectionIdx) -or $selectionIdx -lt 1 -or $selectionIdx -gt @($mechanism).Count)
             {
                 Write-Verbose ("Invalid mechanism selection [{0}] of [{1}] options." -f $selection, @($mechanism).Count)
                 throw 'Invalid mechanism selection. Authentication challenge aborted.'
-            }# if invalid selection
-            $mechanism = $mechanism[[int]$selection - 1]
+            }# if the selection was not a valid 1..N index
+            $mechanism = $mechanism[$selectionIdx - 1]
         }# if more than one mechanism was offered
         else
         {

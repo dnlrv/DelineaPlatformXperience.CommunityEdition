@@ -35,7 +35,7 @@ class DPXCEException
 		$this.Exception             = $e
 	}# addExceptionData([PSCustomObject]$e)
 
-	addAPIData([PSCustomObject]$a, [PSCustomObject]$m, [PSCustomObject]$b, [PSCustomObject]$r)
+	addAPIData([PSCustomObject]$a, [PSCustomObject]$m, [object]$b, [PSCustomObject]$r)
 	{
 		$this.APICall = $a
 		$this.Method = $m

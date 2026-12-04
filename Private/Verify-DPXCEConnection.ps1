@@ -64,8 +64,15 @@ function Verify-DPXCEConnection
         }# Try
         Catch
         {
-            throw ("There is no active, valid Platform Tenant connection. Please use Connect-DpxTenant to re-connect to your Delinea Platform Tenant. Exiting.")
-        }
+            # An HTTP error status (e.g. 401) means the session is genuinely invalid.
+            # Anything else - DNS, timeout, connection refused - is a transport problem
+            # that re-connecting won't fix, so surface the real cause instead.
+            if ($_.Exception -is [Microsoft.PowerShell.Commands.HttpResponseException])
+            {
+                throw "There is no active, valid Platform Tenant connection. Please use Connect-DpxTenant to re-connect to your Delinea Platform Tenant. Exiting."
+            }# if the probe failed with an HTTP error status (auth/session expired)
+            throw ("Could not reach the Platform to verify the connection: " + $_.Exception.Message)
+        }# Catch
     }# else
 }# function Verify-DPXCEConnection
 #endregion

@@ -37,7 +37,7 @@ $DPXCEScriptBlocks = New-Object System.Collections.ArrayList
 foreach ($directory in $Directories)
 {
 	# get the scripts that are in this directory, but use regex to ignore anything that starts with an underscore (_)
-	$thisdirectoryscripts = $FileUrlPaths | Where-Object {$_ -match "$($directory)/(?!_)([a-zA-Z]+\-?[a-zA-Z]+\.ps1)"}
+	$thisdirectoryscripts = $FileUrlPaths | Where-Object {$_ -match "$($directory)/(?!_)([a-zA-Z]+\-?[a-zA-Z\d]+\.ps1)"}
 
 	# for each script found
 	foreach ($script in $thisdirectoryscripts)

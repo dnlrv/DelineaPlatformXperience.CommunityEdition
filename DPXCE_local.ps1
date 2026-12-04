@@ -9,7 +9,7 @@ if ($PSVersionTable.PSVersion.ToString() -lt 7.6)
 	Exit 1
 }
 
-# getting directories, except Pester, Wrappers or Config
+# getting directories, except Pester
 $Directories = Get-ChildItem -Recurse -Directory | Where-Object -Property Name -notmatch "Pester"
 
 # getting current Directory
@@ -28,7 +28,7 @@ foreach ($directory in $Directories)
 	$foldercontents = Get-ChildItem -Path $directory
 
 	# use regex to only match .ps1 scripts that do NOT start with an underscore (_)
-	$folderscripts = $foldercontents | Where-Object -Property FullName -match '^.*\\(?!_)([a-zA-Z]+\-?[a-zA-Z]+\.ps1)$'
+	$folderscripts = $foldercontents | Where-Object -Property FullName -match '^.*\\(?!_)([a-zA-Z]+\-?[a-zA-Z\d]+\.ps1)$'
 
 	# add the short folder name as an extra property
 	$folderscripts | Add-Member -MemberType NoteProperty -Name ScriptType -Value ($directory.FullName -replace "^$([Regex]::Escape($CurrentDirectory))\\(.*)$", '$1')

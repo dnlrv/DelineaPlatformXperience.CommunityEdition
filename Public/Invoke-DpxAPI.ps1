@@ -52,7 +52,7 @@ function Invoke-DpxAPI
     Cmdlet info:
     - Author: Daniel Rivera
     - Date: 2026-11-24
-    - Version: 1.0
+    - Version: 1.1
     - Prerequisites: An active $DPXCEConnection
     - Permissions: Depends on the target endpoint.
 
@@ -99,7 +99,7 @@ function Invoke-DpxAPI
     {
         $uri = $OverrideUriAPI
         # if URL provided doesn't have "https://" in front, add it.
-        if ($uri.ToLower().Substring(0,8) -ne "https://")
+        if (-Not ($uri.StartsWith('https://')))
         {
             $uri = ("https://{0}" -f $uri)
         }
@@ -164,12 +164,12 @@ function Invoke-DpxAPI
     {
         Write-Verbose ("Request failed: [{0}]." -f $_.Exception.Message)
         $e = New-Object DPXCEException -ArgumentList ("A Platform error has occured. Check `$LastDPXCEError for more information")
-		$e.AddAPIData($ApiCall, $Method, $Body, $Response)
-		$e.AddExceptionData($_)
+        $e.AddAPIData($ApiCall, $Method, ("{0} byte(s)" -f $(if ($Body) { $Body.Length } else { 0 })), $Response)
+        $e.AddExceptionData($_)
         $e.AddData("OverrideUriAPI",$OverrideUriAPI)
-        Write-Error $_.Exception.Message
-		$global:LastDPXCEError = $e
-		return $e
+        if ($ErrorActionPreference -ne 'Stop') { Write-Error $_.Exception.Message }
+        $global:LastDPXCEError = $e
+        return $e
     }# Catch
     Finally
     {
