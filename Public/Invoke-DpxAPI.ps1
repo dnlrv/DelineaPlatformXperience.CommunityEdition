@@ -52,7 +52,7 @@ function Invoke-DpxAPI
     Cmdlet info:
     - Author: Daniel Rivera
     - Date: 2026-11-24
-    - Version: 1.1
+    - Version: 1.2.0
     - Prerequisites: An active $DPXCEConnection
     - Permissions: Depends on the target endpoint.
 
@@ -77,10 +77,10 @@ function Invoke-DpxAPI
         [Parameter(Position = 1, Mandatory = $false, HelpMessage = "Specify the JSON Body payload.")]
         [System.String]$Body,
 
-        # Specify the Method to use with this call. Default is POST.
+        # Specify the Method to use with this call. Default is GET.
         [Parameter(Mandatory = $false, HelpMessage = "Method to use on the Invoke-WebRequest.")]
         [ValidateSet("GET","POST","PATCH","OPTIONS","PUT")]
-        [System.String]$Method = "POST",
+        [System.String]$Method = "GET",
 
         # Keep the full response object in $global:LastPlatformResponse after the call.
         [Parameter(Mandatory = $false, HelpMessage = "Specify the API call to make.", ParameterSetName = "Default")]
@@ -164,10 +164,19 @@ function Invoke-DpxAPI
     {
         Write-Verbose ("Request failed: [{0}]." -f $_.Exception.Message)
         $e = New-Object DPXCEException -ArgumentList ("A Platform error has occured. Check `$LastDPXCEError for more information")
-        $e.AddAPIData($ApiCall, $Method, ("{0} byte(s)" -f $(if ($Body) { $Body.Length } else { 0 })), $Response)
+        # the payload length only matters when a body was sent
+        $bodyLen = 0
+        if ($Body)
+        {
+            $bodyLen = $Body.Length
+        }
+        $e.AddAPIData($ApiCall, $Method, ("{0} byte(s)" -f $bodyLen), $Response)
         $e.AddExceptionData($_)
         $e.AddData("OverrideUriAPI",$OverrideUriAPI)
-        if ($ErrorActionPreference -ne 'Stop') { Write-Error $_.Exception.Message }
+        if ($ErrorActionPreference -ne 'Stop')
+        {
+            Write-Error $_.Exception.Message
+        }
         $global:LastDPXCEError = $e
         return $e
     }# Catch
