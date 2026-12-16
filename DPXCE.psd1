@@ -2,14 +2,21 @@
 @{
     RootModule = 'DPXCE.psm1'
 
-    ModuleVersion = '1.1.0'
+    ModuleVersion = '1.2.0'
     GUID = 'd5b830ab-916b-4070-a028-395703da93bd' 
     Author = 'Dan Rivera'
 
     
 
     # Only public cmdlets are exported; private helpers stay module-internal
-    FunctionsToExport = @('Connect-DpxTenant', 'Invoke-DpxAPI', 'Install-DpxWebView2Dependencies')
+    FunctionsToExport = @(
+        'Connect-DpxTenant',
+        'Invoke-DpxAPI',
+        'Install-DpxWebView2Dependencies',
+        'Get-DpxDirectoryService',
+        'Get-DpxDirectoryServiceUser',
+        'Get-DpxDirectoryServiceGroup'
+    )
 
     VariablesToExport = @()
 
