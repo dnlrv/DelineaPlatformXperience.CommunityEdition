@@ -15,7 +15,10 @@
         'Install-DpxWebView2Dependencies',
         'Get-DpxDirectoryService',
         'Get-DpxDirectoryServiceUser',
-        'Get-DpxDirectoryServiceGroup'
+        'Get-DpxDirectoryServiceGroup',
+        'Get-DpxPolicy',
+        'Get-DpxSubject',
+        'Get-DpxPolicyTarget'
     )
 
     VariablesToExport = @()
