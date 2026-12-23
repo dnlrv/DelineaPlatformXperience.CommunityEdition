@@ -167,4 +167,4 @@ Updating depends on what method you used:
 
 ## AI Disclosure
 
-This module's creation was assisted with a local AI model (ornith-ai/Ornith-1.5-122B-GGUF Q8_0) and Hermes Agent running on my in-house business systems. Code was manually reviewed and tested by me.
+This module's creation was assisted with a local AI model (deepseek/DeepSeek V4 Flash 0731) and Hermes Agent running on my in-house business systems. Code was manually reviewed and tested by me.

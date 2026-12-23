@@ -2,7 +2,7 @@
 @{
     RootModule = 'DPXCE.psm1'
 
-    ModuleVersion = '1.2.0'
+    ModuleVersion = '1.3.0'
     GUID = 'd5b830ab-916b-4070-a028-395703da93bd' 
     Author = 'Dan Rivera'
 
@@ -18,7 +18,12 @@
         'Get-DpxDirectoryServiceGroup',
         'Get-DpxPolicy',
         'Get-DpxSubject',
-        'Get-DpxPolicyTarget'
+        'Get-DpxPolicyTarget',
+        'Get-DpxCollection',
+        'Get-DpxEngine',
+        'Get-DpxSite',
+        'Get-DpxSiteSetting',
+        'Get-DpxSiteSettingTemplate'
     )
 
     VariablesToExport = @()
