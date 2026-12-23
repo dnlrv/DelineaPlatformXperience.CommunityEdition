@@ -121,6 +121,14 @@ function Invoke-DpxPolicyAPI
         return $result
     }# if the call failed
 
+    # a null result means the endpoint returned no payload; return it so the caller's null guard runs.
+    # Guarding here keeps the envelope detection below from dereferencing $result.PSObject on a null.
+    if ($null -eq $result)
+    {
+        Write-Verbose "Call returned no payload. Returning it to the caller."
+        return $result
+    }# if the call returned nothing
+
     # Resolve the async envelope. Two shapes appear on this surface:
     #   - a synchronous GetDataView for reads: { executionTime, data } with no operationId/status
     #   - an async envelope for queued work:   { operationId, status, data } (writes, some reads)
