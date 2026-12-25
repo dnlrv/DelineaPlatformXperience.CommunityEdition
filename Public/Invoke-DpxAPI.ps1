@@ -79,7 +79,7 @@ function Invoke-DpxAPI
 
         # Specify the Method to use with this call. Default is GET.
         [Parameter(Mandatory = $false, HelpMessage = "Method to use on the Invoke-WebRequest.")]
-        [ValidateSet("GET","POST","PATCH","OPTIONS","PUT")]
+        [ValidateSet("GET","POST","PATCH","OPTIONS","PUT","DELETE")]
         [System.String]$Method = "GET",
 
         # Keep the full response object in $global:LastPlatformResponse after the call.

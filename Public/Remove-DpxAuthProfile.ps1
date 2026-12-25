@@ -10,7 +10,7 @@ function Remove-DpxAuthProfile
     .DESCRIPTION
     This cmdlet provides an easy way to delete an authentication profile on a connected Delinea Platform instance - the login challenge set a user must pass to sign in. It requires an existing, valid $DPXCEConnection to exist.
 
-    This cmdlet calls the identity api/AuthProfile/DeleteProfile endpoint with the profile's uuid as a query parameter (POST; the endpoint also documents DELETE, but the module's API caller resolves this documented POST form). The endpoint reports the delete result as a boolean, so on success the cmdlet returns without emitting an object, like the standard Remove-* verb family.
+    This cmdlet calls the identity api/AuthProfile/DeleteProfile endpoint with the profile's uuid as a query parameter (POST form; the endpoint also documents a DELETE form, and this cmdlet uses the established POST form). The endpoint reports the delete result as a boolean, so on success the cmdlet returns without emitting an object, like the standard Remove-* verb family.
 
     Because deletion is destructive, this cmdlet carries ConfirmImpact = 'High', so the default $ConfirmPreference prompts before any delete actually runs - an accidental remove always stops at the confirmation. -WhatIf and -Confirm are available through the same mechanism (SupportsShouldProcess): -WhatIf shows what would be deleted without calling the API, and a user who wants no prompt must pass -Confirm:$false deliberately.
 
