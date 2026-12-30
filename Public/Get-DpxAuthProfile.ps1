@@ -20,7 +20,7 @@ function Get-DpxAuthProfile
 
     .OUTPUTS
     `DpxAuthProfile`
-    This cmdlet outputs one DpxAuthProfile object per authentication profile the endpoint returns, filtered by -AuthProfileId or -Name when supplied.
+    This cmdlet outputs one DpxAuthProfile object per authentication profile the endpoint returns, filtered by -AuthProfileId or -Name when supplied. With -IdOnly, one System.String per profile carrying just the uuid.
 
     .EXAMPLE
     ```powershell
@@ -36,15 +36,15 @@ function Get-DpxAuthProfile
 
     .EXAMPLE
     ```powershell
-    Get-DpxAuthProfile -Name OTP
+    Get-DpxAuthProfile -Name OTP -IdOnly
     ```
-    This will get every authentication profile whose name contains "OTP" (case-insensitive, client-side).
+    This will get the uuids of every authentication profile whose name contains "OTP" (case-insensitive, client-side).
 
     .NOTES
     Cmdlet info:
     - Author: Daniel Rivera
     - Date: 2026-12-23
-    - Version: 1.3.1
+    - Version: 1.4.0
     - Prerequisites: An active $DPXCEConnection
     - Permissions: Depends on the target endpoint.
 
@@ -61,6 +61,10 @@ function Get-DpxAuthProfile
         [Parameter(Mandatory = $true, ParameterSetName = 'ByUuid', Position = 0, HelpMessage = "Return only the authentication profile with this uuid.")]
         [Alias('Id', 'Uuid')]
         [System.String]$AuthProfileId,
+
+        # Return only the authentication profile's uuid instead of the DpxAuthProfile object.
+        [Parameter(Mandatory = $false, HelpMessage = "Emit only the authentication profile uuid.")]
+        [Switch]$IdOnly,
 
         # Filter profiles by a case-insensitive contains match on the name (client-side).
         [Parameter(ParameterSetName = 'All')]
@@ -148,7 +152,15 @@ function Get-DpxAuthProfile
 
             if ($keep)
             {
-                [DpxAuthProfile]::new($row)
+                $profile = [DpxAuthProfile]::new($row)
+                if ($IdOnly)
+                {
+                    $profile.Uuid
+                }# if only the profile uuid is requested
+                else
+                {
+                    $profile
+                }# if the full profile is requested
             }# if this profile should be emitted
         }# foreach returned authentication profile
     }# process

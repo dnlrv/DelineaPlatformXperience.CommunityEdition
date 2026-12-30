@@ -30,7 +30,7 @@ function Get-DpxCommandGroup
 
     .OUTPUTS
     `DpxCommandGroup`
-    A single DpxCommandGroup when -Id is used, or one or more when searching (including no parameters).
+    A single DpxCommandGroup when -Id is used, or one or more when searching (including no parameters). With -IdOnly, one System.String per group carrying just the id.
 
     .EXAMPLE
     ```powershell
@@ -46,16 +46,15 @@ function Get-DpxCommandGroup
 
     .EXAMPLE
     ```powershell
-    Get-DpxCommandGroup -Name sudo -SortBy @('-updated')
+    Get-DpxCommandGroup -Name sudo -IdOnly
     ```
-    This will get every command group whose name contains "sudo" (case-insensitive, client-side), sorted
-    by most recently updated first.
+    This will get the ids of every command group whose name contains "sudo" (case-insensitive, client-side), skipping the per-group membership round trips.
 
     .NOTES
     Cmdlet info:
     - Author: Daniel Rivera
     - Date: 2026-12-23
-    - Version: 1.3.3
+    - Version: 1.4.0
     - Prerequisites: An active $DPXCEConnection
     - Permissions: Depends on the target endpoint.
 
@@ -75,6 +74,12 @@ function Get-DpxCommandGroup
         # Filter command groups by a case-insensitive contains match on the name (client-side).
         [Parameter(ParameterSetName = 'Search')]
         [System.String]$Name,
+
+        # Return only the command group id instead of the DpxCommandGroup object. With this
+        # switch the membership enrichment round trips are skipped entirely - the id comes
+        # straight from the search rows.
+        [Parameter(Mandatory = $false, HelpMessage = "Emit only the command group id.")]
+        [Switch]$IdOnly,
 
         # Sort the search results by these Sieve property names; prefix with '-' for descending.
         [Parameter(ParameterSetName = 'Search')]
@@ -109,6 +114,17 @@ function Get-DpxCommandGroup
         }# if the endpoint returned nothing
 
         Write-Verbose ("Returning command group [{0}]." -f $Id)
+        if ($IdOnly)
+        {
+            # the by-id payload wraps the entity as { commandGroup: { id, ... }, policyIds,
+            # commandIds }, so the id rides on commandGroup.id, not at the top level
+            $groupId = $null
+            if ($null -ne $result.commandGroup)
+            {
+                $groupId = [System.String]$result.commandGroup.id
+            }# if the by-id payload carries the wrapped command group
+            return $groupId
+        }# if only the command group id is requested
         return ([DpxCommandGroup]::new($result))
     }# ById
 
@@ -180,46 +196,57 @@ function Get-DpxCommandGroup
     # Membership enrichment: the list endpoint only reports the counts, so resolve the command and
     # policy membership for every populated group through the by-id endpoint - one extra GET per group
     # that contains commands. Runs after the -Name filter so filtered-out groups cost no calls, and
-    # groups with zero commands skip the round trip entirely.
+    # groups with zero commands skip the round trip entirely. -IdOnly skips this entirely: the caller
+    # only wants ids, which the search rows already carry, so the N+1 round trips are pure waste.
+    if (-not $IdOnly)
+    {
+        foreach ($group in $groups)
+        {
+            # a zero count means there is no membership to resolve; skip the by-id round trip
+            if ($group.CommandsCount -le 0)
+            {
+                continue
+            }# if the group carries no commands
+
+            Write-Verbose ("Resolving membership for command group [{0}] ([{1}] commands)." -f $group.Id, $group.CommandsCount)
+            $detail = Invoke-DpxPolicyAPI -APICall ("api/CommandGroup/{0}" -f $group.Id) -Method GET
+
+            # surface an API error object instead of continuing with a silently incomplete result
+            if ($detail -is [DPXCEException])
+            {
+                return $detail
+            }# if the by-id call returned an error envelope
+
+            # a null result means the detail is unavailable; keep the group as the list row reported it
+            if ($null -eq $detail)
+            {
+                continue
+            }# if the endpoint returned nothing
+
+            # the by-id payload is { commandGroup, policyIds, commandIds }; copy the membership arrays onto
+            # the already-built group object (plain ids only, never nested Command objects)
+            if ($null -ne $detail.commandIds)
+            {
+                $group.CommandIds = @($detail.commandIds)
+            }# if the detail carries command membership
+            if ($null -ne $detail.policyIds)
+            {
+                $group.PolicyIds = @($detail.policyIds)
+            }# if the detail carries policy membership
+        }# foreach group to enrich
+    }# if membership enrichment is requested (not -IdOnly)
+
+    # emit the collected (and any -Name-filtered) command groups, or just their ids
     foreach ($group in $groups)
     {
-        # a zero count means there is no membership to resolve; skip the by-id round trip
-        if ($group.CommandsCount -le 0)
+        if ($IdOnly)
         {
-            continue
-        }# if the group carries no commands
-
-        Write-Verbose ("Resolving membership for command group [{0}] ([{1}] commands)." -f $group.Id, $group.CommandsCount)
-        $detail = Invoke-DpxPolicyAPI -APICall ("api/CommandGroup/{0}" -f $group.Id) -Method GET
-
-        # surface an API error object instead of continuing with a silently incomplete result
-        if ($detail -is [DPXCEException])
+            $group.Id
+        }# if only the command group id is requested
+        else
         {
-            return $detail
-        }# if the by-id call returned an error envelope
-
-        # a null result means the detail is unavailable; keep the group as the list row reported it
-        if ($null -eq $detail)
-        {
-            continue
-        }# if the endpoint returned nothing
-
-        # the by-id payload is { commandGroup, policyIds, commandIds }; copy the membership arrays onto
-        # the already-built group object (plain ids only, never nested Command objects)
-        if ($null -ne $detail.commandIds)
-        {
-            $group.CommandIds = @($detail.commandIds)
-        }# if the detail carries command membership
-        if ($null -ne $detail.policyIds)
-        {
-            $group.PolicyIds = @($detail.policyIds)
-        }# if the detail carries policy membership
-    }# foreach group to enrich
-
-    # emit the collected (and any -Name-filtered) groups
-    foreach ($group in $groups)
-    {
-        $group
+            $group
+        }# if the full command group is requested
     }# emit each group
 }# function Get-DpxCommandGroup
 ###########

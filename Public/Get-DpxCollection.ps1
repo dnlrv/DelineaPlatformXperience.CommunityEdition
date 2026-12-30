@@ -22,7 +22,7 @@ function Get-DpxCollection
 
     .OUTPUTS
     `DpxCollection`
-    This cmdlet outputs one DpxCollection object per collection the endpoint returns, filtered by the supplied parameters.
+    This cmdlet outputs one DpxCollection object per collection the endpoint returns, filtered by the supplied parameters. With -IdOnly, one System.String per collection carrying just the id.
 
     .EXAMPLE
     ```powershell
@@ -38,15 +38,15 @@ function Get-DpxCollection
 
     .EXAMPLE
     ```powershell
-    Get-DpxCollection -EntityType Account
+    Get-DpxCollection -EntityType Account -IdOnly
     ```
-    This will get every collection whose entity type is Account, applying the filter server-side.
+    This will get the ids of every Account-type collection, applying the filter server-side.
 
     .NOTES
     Cmdlet info:
     - Author: Daniel Rivera
     - Date: 2026-12-15
-    - Version: 1.3.0
+    - Version: 1.4.0
     - Prerequisites: An active $DPXCEConnection
     - Permissions: The permission required by the target endpoint.
 
@@ -82,6 +82,10 @@ function Get-DpxCollection
         [Parameter(Mandatory = $false, ParameterSetName = 'Search')]
         [Switch]$IsDeleted,
 
+        # Return only the collection id instead of the DpxCollection object.
+        [Parameter(Mandatory = $false, HelpMessage = "Emit only the collection id.")]
+        [Switch]$IdOnly,
+
         # Page size for the search walk. Default 100.
         [Parameter(Mandatory = $false, ParameterSetName = 'Search')]
         [System.Int32]$RecordsPerPage = 100
@@ -109,7 +113,12 @@ function Get-DpxCollection
             }# if the endpoint returned nothing
 
             Write-Verbose ("Returning collection [{0}]." -f $CollectionId)
-            return ([DpxCollection]::new($result))
+            $collection = [DpxCollection]::new($result)
+            if ($IdOnly)
+            {
+                return $collection.Id
+            }# if only the collection id is requested
+            return $collection
         }# ById
 
         # Search: POST the search endpoint and auto-page through every page. The response is the
@@ -187,7 +196,15 @@ function Get-DpxCollection
 
             foreach ($row in $rows)
             {
-                [DpxCollection]::new($row)
+                $collection = [DpxCollection]::new($row)
+                if ($IdOnly)
+                {
+                    $collection.Id
+                }# if only the collection id is requested
+                else
+                {
+                    $collection
+                }# if the full collection is requested
             }# foreach returned collection
 
             Write-Verbose ("Search page [{0}] returned [{1}] row(s); total [{2}]." -f $pageNumber, $rows.Count, $total)
